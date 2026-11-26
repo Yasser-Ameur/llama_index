@@ -665,3 +665,46 @@ async def test_docstore_strategy_not_mutated_on_arun_without_vector_store() -> N
             await pipeline.arun(documents=[Document.example()])
 
         assert pipeline.docstore_strategy is strategy
+
+
+def test_pipeline_upserts_and_delete_without_doc_text() -> None:
+    pipeline = IngestionPipeline(
+        transformations=[SentenceSplitter(), MockEmbedding(embed_dim=4)],
+        docstore=SimpleDocumentStore(),
+        vector_store=SimpleVectorStore(),
+        docstore_strategy=DocstoreStrategy.UPSERTS_AND_DELETE,
+    )
+    doc_a = Document(text="alpha", id_="a")
+    doc_b = Document(text="beta", id_="b")
+
+    pipeline.run(documents=[doc_a, doc_b], store_doc_text=False)
+
+    # document "b" disappeared from the source, and no node text was stored
+    pipeline.run(documents=[doc_a], store_doc_text=False)
+
+    assert pipeline.docstore is not None
+    assert set(pipeline.docstore.get_all_document_hashes().values()) == {"a"}
+    assert pipeline.vector_store is not None
+    assert set(pipeline.vector_store.data.text_id_to_ref_doc_id.values()) == {"a"}  # type: ignore
+
+
+@pytest.mark.asyncio
+async def test_async_pipeline_upserts_and_delete_without_doc_text() -> None:
+    pipeline = IngestionPipeline(
+        transformations=[SentenceSplitter(), MockEmbedding(embed_dim=4)],
+        docstore=SimpleDocumentStore(),
+        vector_store=SimpleVectorStore(),
+        docstore_strategy=DocstoreStrategy.UPSERTS_AND_DELETE,
+    )
+    doc_a = Document(text="alpha", id_="a")
+    doc_b = Document(text="beta", id_="b")
+
+    await pipeline.arun(documents=[doc_a, doc_b], store_doc_text=False)
+
+    # document "b" disappeared from the source, and no node text was stored
+    await pipeline.arun(documents=[doc_a], store_doc_text=False)
+
+    assert pipeline.docstore is not None
+    assert set((await pipeline.docstore.aget_all_document_hashes()).values()) == {"a"}
+    assert pipeline.vector_store is not None
+    assert set(pipeline.vector_store.data.text_id_to_ref_doc_id.values()) == {"a"}  # type: ignore

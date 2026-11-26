@@ -499,7 +499,7 @@ class IngestionPipeline(BaseModel):
             )
             doc_ids_to_delete = existing_doc_ids_before - doc_ids_from_nodes
             for ref_doc_id in doc_ids_to_delete:
-                self.docstore.delete_document(ref_doc_id)
+                self.docstore.delete_document(ref_doc_id, raise_error=False)
 
                 if self.vector_store is not None:
                     self.vector_store.delete(ref_doc_id)
@@ -735,7 +735,7 @@ class IngestionPipeline(BaseModel):
             )
             doc_ids_to_delete = existing_doc_ids_before - doc_ids_from_nodes
             for ref_doc_id in doc_ids_to_delete:
-                await self.docstore.adelete_document(ref_doc_id)
+                await self.docstore.adelete_document(ref_doc_id, raise_error=False)
 
                 if self.vector_store is not None:
                     await self.vector_store.adelete(ref_doc_id)
