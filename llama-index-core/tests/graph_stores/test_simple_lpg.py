@@ -144,3 +144,66 @@ def test_persist_utf8_round_trip() -> None:
     assert loaded_nodes[e1.id].name == "定义图"
     assert loaded_nodes[e2.id].name == "テスト"
     assert loaded_nodes[e3.id].name == "émojis_✨🚀"
+
+
+def _filter_store() -> SimplePropertyGraphStore:
+    g = SimplePropertyGraphStore()
+    g.upsert_nodes(
+        [
+            EntityNode(name="a1", properties={"ref_doc_id": "doc1", "lang": "en"}),
+            EntityNode(name="a2", properties={"ref_doc_id": "doc1", "lang": "fr"}),
+            EntityNode(name="b1", properties={"ref_doc_id": "doc2", "lang": "en"}),
+            EntityNode(name="c1", properties={"ref_doc_id": "doc1"}),
+            EntityNode(name="d1", properties={"ref_doc_id": "doc3"}),
+        ]
+    )
+    g.upsert_relations(
+        [
+            Relation(label="r", source_id="a1", target_id="a2"),
+            Relation(label="r", source_id="b1", target_id="c1"),
+            Relation(
+                label="r",
+                source_id="d1",
+                target_id="b1",
+                properties={"ref_doc_id": "doc1"},
+            ),
+        ]
+    )
+    return g
+
+
+def test_get_with_properties_requires_every_key() -> None:
+    g = _filter_store()
+
+    assert [n.id for n in g.get(properties={"lang": "en"})] == ["a1", "b1"]
+    assert [n.id for n in g.get(properties={"ref_doc_id": "doc1", "lang": "en"})] == [
+        "a1"
+    ]
+    assert g.get(properties={"ref_doc_id": "doc2", "lang": "fr"}) == []
+    assert g.get(properties={"lang": "en", "other": "x"}) == []
+
+
+def test_get_triplets_with_properties_requires_every_key_on_one_part() -> None:
+    g = _filter_store()
+
+    def pairs(properties: dict) -> list:
+        return sorted((t[0].id, t[2].id) for t in g.get_triplets(properties=properties))
+
+    # a single key still matches on any part, relation properties included
+    assert pairs({"ref_doc_id": "doc1"}) == [("a1", "a2"), ("b1", "c1"), ("d1", "b1")]
+    # (b1, c1) and (d1, b1) match each key, but only on different parts
+    assert pairs({"ref_doc_id": "doc1", "lang": "en"}) == [("a1", "a2")]
+    assert pairs({"ref_doc_id": "doc2", "lang": "fr"}) == []
+
+
+def test_delete_with_properties_requires_every_key() -> None:
+    g = _filter_store()
+
+    g.delete(properties={"ref_doc_id": "doc1", "lang": "en"})
+
+    # unrelated nodes and triplets are kept
+    remaining = {n.id for n in g.get()}
+    assert {"b1", "c1", "d1"} <= remaining
+    assert ("b1", "r", "c1") in g.graph.triplets
+    assert ("d1", "r", "b1") in g.graph.triplets
+    assert "a1" not in remaining
